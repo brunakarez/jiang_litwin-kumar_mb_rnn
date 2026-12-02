@@ -1,5 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy.stats import mannwhitneyu
 
 def plotfill(tinfo,hmin,hmax):
     Acol = "b"
@@ -115,3 +117,84 @@ def plotunits(r,tinfo):
     tick_steps = tick_times_s / dt
     plt.xticks(tick_steps, [f"{time_s:g}" for time_s in tick_times_s])
     plt.xlabel("Time (s)")
+
+# Below, added by Bruna
+def realization_error_rates(trial_errors, paradigm, condition):
+    """Error rate of each network realization (mean of its 0/1 trial errors) for one
+    paradigm and network condition."""
+    selected = trial_errors[(trial_errors["paradigm"] == paradigm) &
+                            (trial_errors["network_condition"] == condition)]
+    return selected.groupby("realization")["error"].mean()
+
+def calculate_significance(trial_errors, paradigm, condition_a, condition_b):
+    """Mann-Whitney U p-value comparing two network conditions within one paradigm.
+
+    Trials from the same network are not independent, so errors are first averaged
+    within each realization and the test is run on one error rate per network
+    (the same statistics as eval.print_panel_statistics).
+    """
+    rates_a = realization_error_rates(trial_errors, paradigm, condition_a)
+    rates_b = realization_error_rates(trial_errors, paradigm, condition_b)
+    _, p_value = mannwhitneyu(rates_a, rates_b)
+    return p_value
+
+def p_value_to_stars(p_value):
+    """Convert a p-value into the usual significance-star label."""
+    if p_value < 0.001:
+        return '***'
+    if p_value < 0.01:
+        return '**'
+    if p_value < 0.05:
+        return '*'
+    return 'ns'
+
+def add_significance_stars(ax, x1, x2, y, stars, bracket_height=0.02):
+    """Draw a bracket between bar centres x1 and x2 at height y, labelled with stars."""
+    ax.plot([x1, x1, x2, x2], [y, y + bracket_height, y + bracket_height, y], color="k", lw=1)
+    ax.text((x1 + x2) / 2, y + bracket_height, stars, ha='center', va='bottom', fontsize=12)
+
+def plot_test_error(trial_errors, paradigms, conditions, y_position=None, reference_condition=None):
+    """Bar plot of test error per paradigm and network condition, with significance stars.
+
+    Each non-reference condition is compared to ``reference_condition`` (default: the first
+    entry of ``conditions``) within every paradigm using a Mann-Whitney U test.
+    ``y_position`` sets the height of the lowest bracket; by default it is placed just above
+    the tallest bar.
+    """
+    paradigms = list(paradigms)
+    conditions = list(conditions)
+    colors = ["#000000", "#FF0000", "#808080"]
+    color_palette = {condition: color for condition, color in zip(conditions, colors)}
+    if reference_condition is None:
+        reference_condition = conditions[0]
+
+    plt.figure(figsize=(10, 6))
+    bar_width = 0.8  # seaborn's default total width of a group of hue bars
+    ax = sns.barplot(x="paradigm", y="error", hue="network_condition", data=trial_errors,
+                     order=paradigms, hue_order=conditions, width=bar_width, palette=color_palette)
+    ax.set_title("Mean Test Errors by Paradigm and Network Condition")
+
+    # With x=paradigm and hue=condition, paradigm i is centred at x=i and its hue bars are
+    # spread evenly across bar_width.
+    n_conditions = len(conditions)
+    def bar_center(paradigm_idx, condition):
+        hue_idx = conditions.index(condition)
+        return paradigm_idx - bar_width / 2 + bar_width * (hue_idx + 0.5) / n_conditions
+
+    if y_position is None:
+        means = trial_errors.groupby(["paradigm", "network_condition"])["error"].mean()
+        y_position = means.max() + 0.05
+    step = 0.08  # vertical spacing between stacked brackets
+
+    for paradigm_idx, paradigm in enumerate(paradigms):
+        others = [c for c in conditions if c != reference_condition]
+        for level, other in enumerate(others):
+            p_value = calculate_significance(trial_errors, paradigm, reference_condition, other)
+            add_significance_stars(ax,
+                                   bar_center(paradigm_idx, reference_condition),
+                                   bar_center(paradigm_idx, other),
+                                   y_position + level * step,
+                                   p_value_to_stars(p_value))
+
+    ax.set_ylim(top=y_position + len(conditions) * step + 0.05)
+    plt.show()

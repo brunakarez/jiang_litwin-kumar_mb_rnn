@@ -1,0 +1,47 @@
+"""Shared training and evaluation settings for conditioning tasks."""
+
+trial_types = ("firstorder", "secondorder", "extinction")
+valid_trial_probability = 0.5
+training_batch_size = 30
+alpha_da = 0.01
+learning_rate = 0.001
+firstorder_training_epochs = 2000
+associative_training_epochs = 5000
+evaluation_realizations = 20
+evaluation_trials_per_realization = 50
+
+
+def make_trial_probabilities(selected_trial_types):
+    """Return a trial-sampling distribution for the selected task types."""
+    selected = tuple(selected_trial_types)
+    if not selected:
+        raise ValueError("At least one trial type must be selected.")
+    if len(set(selected)) != len(selected):
+        raise ValueError("Trial types must not be repeated.")
+
+    unknown_types = set(selected) - set(trial_types)
+    if unknown_types:
+        raise ValueError(f"Unknown trial types: {sorted(unknown_types)}")
+
+    probability_per_type = 1.0 / len(selected)
+    return {
+        "valid": valid_trial_probability,
+        **{
+            trial_type: probability_per_type if trial_type in selected else 0.0
+            for trial_type in trial_types
+        },
+    }
+
+
+def get_training_settings(firstorder_only):
+    """Return the default epoch count and trial distribution for training."""
+    if firstorder_only:
+        return {
+            "n_epochs": firstorder_training_epochs,
+            "probs": make_trial_probabilities(("firstorder",)),
+        }
+
+    return {
+        "n_epochs": associative_training_epochs,
+        "probs": make_trial_probabilities(("secondorder", "extinction")),
+    }

@@ -1,8 +1,13 @@
 # Runtime dependencies used by the model and plots
 numpy==1.26.4
 matplotlib==3.8.4
+scipy==1.13.1
 torch==2.2.2
 
 # Notebook kernel and interface for running test_notebook.ipynb
 ipykernel==6.29.5
 notebook==7.2.2
+
+# Pandas and seaborn for output data manipulation and plotting
+pandas>=1.5,<3.0
+seaborn>=0.13,<0.14

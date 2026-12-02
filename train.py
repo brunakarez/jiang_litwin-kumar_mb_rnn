@@ -4,6 +4,13 @@ from torch.autograd import Variable
 import numpy as np
 import matplotlib.pyplot as plt
 
+from training_config import (
+    alpha_da,
+    get_training_settings,
+    learning_rate,
+    training_batch_size,
+)
+
 # Training options. These scripts share variables through exec(), so the
 # settings here control model definition, trial generation, and simulation.
 doplot = True #show output during training
@@ -12,25 +19,14 @@ firstorder_only = False #only train for first-order trials
 dostdp = True #do dopamine-dependent STDP updates
 
 # Each epoch presents a fresh batch of trials to the model
-B = 30 #batch size
-alphada = 0.01 #regularization parameter for dopamine activity
+B = training_batch_size #batch size
 
-# A valid trial follows the selected task structure. On other trials,
-# gentrials.py randomly omits or substitutes task events.
-probs = dict()
-probs["valid"] = 0.5
-if firstorder_only:
-    Nepochs = 2000
-    probs["firstorder"] = 1.
-    probs["secondorder"] = 0.
-    probs["extinction"] = 0.
-else:
-    Nepochs = 5000
-    probs["firstorder"] = 0.
-    probs["secondorder"] = 0.5
-    probs["extinction"] = 0.5
+training = get_training_settings(firstorder_only)
+Nepochs = training["n_epochs"]
+probs = training["probs"]
 
-lr = 0.001 * np.ones(Nepochs) #learning rate
+alphada = alpha_da #regularization parameter for dopamine activity
+lr = learning_rate * np.ones(Nepochs) #learning rate
 Nepochspc = max(int(Nepochs/100),1) #plot training status after this interval
 
 # Load model parameters and plotting helpers into this script's namespace.

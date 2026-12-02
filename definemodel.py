@@ -16,7 +16,6 @@ tau = 5 #stdp time constant
 tauw = 5 #stdp time constant
 stdpfac = 1. #scaling factor for STDP
 wmax = 1./(S*f) #max weight
-pvalid = 0.5 #fraction of trials that are "valid" (no CS/US omission or substitution)
 minit = 0. #initial MBON activity
 oinit = 0.1 #initial "other" neuron activity
 dinit = 0.1 #initial DAN activity
