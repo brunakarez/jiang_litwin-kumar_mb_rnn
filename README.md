@@ -12,7 +12,7 @@ Anaconda Prompt on Windows), change to the repository root, and run:
 conda env create -f environment.yml
 conda activate jiang-litwin-kumar-mb-rnn
 ```
-
+  
 The environment file selects Python 3.12 and installs the pinned packages from
 [`requirements.txt`](./requirements.txt). It is intended for Linux, macOS, and
 Windows.
@@ -39,10 +39,13 @@ Shared training and evaluation defaults are defined in
 [`training_config.py`](./training_config.py). The pipeline evaluates
 first-order conditioning, extinction, and second-order conditioning for
 control, non-recurrent, and unoptimized networks. It writes one row per test
-trial to `results/evaluation_trial_errors.csv`; the `error` column is `1` when the
+trial to `results/eval_<stamp>/evaluation_trial_errors.csv` (with the settings
+used in `run_info.json` next to it); the `error` column is `1` when the
 readout differs from its target by more than `0.2` during the test interval.
-Trained parameters for each network are saved alongside it as
-`results/theta_<training_regime>_<condition>_<realization>.pt`.
+Trained parameters for each network are saved in
+`results/train_<stamp>/theta_<training_regime>_<condition>_<realization>.pt`.
+`<stamp>` is the start time of the run as `ddmmyy_HHMMSS`
+(e.g. `041226_140732` = 14:07:32 on 4 Dec 2026).
 First-order networks train on first-order trials only; the extinction and
 second-order panels use networks trained on an equal mixture of those two
 trial types. Printed means and Mann–Whitney tests use one error rate per

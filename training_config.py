@@ -9,6 +9,18 @@ firstorder_training_epochs = 2000
 associative_training_epochs = 5000
 evaluation_realizations = 20
 evaluation_trials_per_realization = 50
+# How a test trial is scored (see eval.py: compute_trial_errors):
+#   "all_or_none": error if |readout - target| > threshold at ANY timestep of
+#                  the test interval (60-100 s).
+#   "average":     error if |mean readout - mean target| > threshold, with
+#                  means taken over the test-CS presentation window only.
+evaluation_error_types = ("all_or_none", "average")
+evaluation_error_type = "average"
+evaluation_error_threshold = 0.2
+# If True, eval.py loads the optimized networks saved in the most recent
+# results/train_<stamp>/ folder instead of retraining them (only the scoring
+# is redone).
+evaluation_load_checkpoints = False
 
 
 def make_trial_probabilities(selected_trial_types):
