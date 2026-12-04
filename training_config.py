@@ -14,7 +14,9 @@ evaluation_trials_per_realization = 50
 #                  the test interval (60-100 s).
 #   "average":     error if |mean readout - mean target| > threshold, with
 #                  means taken over the test-CS presentation window only.
-evaluation_error_types = ("all_or_none", "average")
+#   "relative_tolerance": error if |mean readout - mean target| > threshold * |mean target|, with
+#                         means taken over the test-CS presentation window only.
+evaluation_error_types = ("all_or_none", "average", "relative_tolerance")
 evaluation_error_type = "average"
 evaluation_error_threshold = 0.2
 # If True, eval.py loads the optimized networks saved in the most recent

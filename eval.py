@@ -93,6 +93,7 @@ def compute_trial_errors(
     "average": error if the readout averaged over the test-CS window deviates
         from the target averaged over the same window by more than `threshold`.
         Time steps outside the test-CS window are ignored.
+    "relative tolerance": same as "average", but the threshold is relative to the target magnitude.
     """
     if error_type == "all_or_none":
         errors = (
@@ -103,7 +104,7 @@ def compute_trial_errors(
         )
         return [bool(error) for error in errors.cpu().tolist()]
 
-    if error_type == "average":
+    if error_type == "average": 
         errors = []
         for trial_index, info in enumerate(trial_info):
             window = slice(info["ttest"], info["ttest"] + cs_length)
@@ -113,6 +114,17 @@ def compute_trial_errors(
                 bool(torch.abs(mean_readout - mean_target).gt(threshold).any())
             )
         return errors
+    if error_type == "relative_tolerance":
+        errors = []
+        for trial_index, info in enumerate(trial_info):
+            window = slice(info["ttest"], info["ttest"] + cs_length)
+            mean_readout = readout[window, :, trial_index].mean(dim=0)
+            mean_target = target[window, :, trial_index].mean(dim=0)
+            errors.append(
+                bool(torch.abs(mean_readout - mean_target).gt(threshold * torch.abs(mean_target)).any())
+            )
+        return errors
+        
 
     raise ValueError(
         f"Unknown error_type {error_type!r}; expected one of {evaluation_error_types}."
