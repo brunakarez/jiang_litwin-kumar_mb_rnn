@@ -1,2 +1,4 @@
 results/
 *.pyc
+NOTES_model_and_training.md
+NOTES_eval_pipeline.md
