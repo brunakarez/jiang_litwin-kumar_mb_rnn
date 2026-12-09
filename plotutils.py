@@ -154,14 +154,15 @@ def add_significance_stars(ax, x1, x2, y, stars, bracket_height=0.02):
     ax.text((x1 + x2) / 2, y + bracket_height, stars, ha='center', va='bottom', fontsize=12)
 
 def plot_test_error(trial_errors, paradigms, conditions, y_position=None, reference_condition=None,
-                    title="Mean Test Errors by Paradigm and Network Condition", show=True):
+                    title="Mean Test Errors by Paradigm and Network Condition", show=True, ax=None):
     """Bar plot of test error per paradigm and network condition, with significance stars.
 
     Each non-reference condition is compared to ``reference_condition`` (default: the first
     entry of ``conditions``) within every paradigm using a Mann-Whitney U test.
     ``y_position`` sets the height of the lowest bracket; by default it is placed just above
     the tallest bar. With ``show=False`` the figure is not displayed (e.g. to save it to a
-    file); the figure is returned in both cases.
+    file); the figure is returned in both cases. If ``ax`` is given, the plot is drawn into
+    that existing axes (e.g. one panel of a multi-panel figure) instead of a new figure.
     """
     paradigms = list(paradigms)
     conditions = list(conditions)
@@ -170,10 +171,13 @@ def plot_test_error(trial_errors, paradigms, conditions, y_position=None, refere
     if reference_condition is None:
         reference_condition = conditions[0]
 
-    fig = plt.figure(figsize=(10, 6))
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(10, 6))
+    else:
+        fig = ax.figure
     bar_width = 0.8  # seaborn's default total width of a group of hue bars
-    ax = sns.barplot(x="paradigm", y="error", hue="network_condition", data=trial_errors,
-                     order=paradigms, hue_order=conditions, width=bar_width, palette=color_palette)
+    sns.barplot(x="paradigm", y="error", hue="network_condition", data=trial_errors,
+                order=paradigms, hue_order=conditions, width=bar_width, palette=color_palette, ax=ax)
     ax.set_title(title)
 
     # With x=paradigm and hue=condition, paradigm i is centred at x=i and its hue bars are

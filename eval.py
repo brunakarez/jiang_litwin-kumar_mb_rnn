@@ -3,23 +3,13 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from scipy.stats import mannwhitneyu
 
-from training_config import (
-    alpha_da,
-    evaluation_error_threshold,
-    evaluation_error_type,
-    evaluation_error_types,
-    evaluation_load_checkpoints,
-    evaluation_realizations,
-    evaluation_trials_per_realization,
-    get_training_settings,
-    learning_rate,
-    make_trial_probabilities,
-    training_batch_size,
-)
+import plotutils
+import training_config as config
 
 network_conditions = ("control", "norecur", "init")
 evaluation_plans = (
@@ -34,12 +24,8 @@ evaluation_plans = (
         "paradigms": ("extinction", "secondorder"),
     },
 )
-# Each run writes into time-stamped subfolders of results_root:
-#   train_<stamp>/theta_*.pt                     optimized networks (train mode)
-#   eval_<stamp>/evaluation_trial_errors.csv     per-trial errors
-#   eval_<stamp>/run_info.json                   settings used for that eval
-# <stamp> is the run start as ddmmyy_HHMMSS,
-# e.g. 041226_140732 = 14:07:32 on 4 Dec 2026.
+
+# Output path and .csv file configurations
 results_root = Path(__file__).parent / "results"
 output_filename = "evaluation_trial_errors.csv"
 run_stamp_format = "%d%m%y_%H%M%S"
@@ -93,7 +79,10 @@ def compute_trial_errors(
     "average": error if the readout averaged over the test-CS window deviates
         from the target averaged over the same window by more than `threshold`.
         Time steps outside the test-CS window are ignored.
-    "relative tolerance": same as "average", but the threshold is relative to the target magnitude.
+    "relative_tolerance": same as "average", but the threshold is relative to the target magnitude.
+        When the target is zero, the absolute threshold is used instead.
+    "author_rule": same as "average", but uses an exception for extinction so that the second A presentation is also checked: the network must 
+#       first recall the full association to then extinguish it. Adapted from raw code provided by the author.         
     """
     if error_type == "all_or_none":
         errors = (
@@ -120,26 +109,57 @@ def compute_trial_errors(
             window = slice(info["ttest"], info["ttest"] + cs_length)
             mean_readout = readout[window, :, trial_index].mean(dim=0)
             mean_target = target[window, :, trial_index].mean(dim=0)
-            errors.append(
-                bool(torch.abs(mean_readout - mean_target).gt(threshold * torch.abs(mean_target)).any())
+            # Relative tolerance for non-zero targets; absolute threshold when the target is 0.
+            tolerance = torch.where(
+                mean_target == 0,
+                torch.full_like(mean_target, threshold),
+                threshold * torch.abs(mean_target),
             )
+            errors.append(
+                bool(torch.abs(mean_readout - mean_target).gt(tolerance).any())
+            )
+        return errors
+        
+    if error_type == "author_rule":
+        errors = []
+        for trial_index, info in enumerate(trial_info):
+            ttest = info["ttest"]
+            window = slice(ttest, ttest + cs_length)
+            mean_readout = readout[window, :, trial_index].mean(dim=0)
+            mean_target = target[window, :, trial_index].mean(dim=0)
+            if info["type"] == "extinction":
+                tA2 = info["tA2"]
+                window_A2 = slice(tA2, tA2 + cs_length)
+                mean_readout_A2 = readout[window_A2, :, trial_index].mean(dim=0)
+                mean_target_A2 = target[window_A2, :, trial_index].mean(dim=0)
+                if (
+                    torch.abs(mean_readout - mean_target).lt(threshold).all()
+                    and torch.abs(mean_readout_A2 - mean_target_A2).lt(threshold).all()
+                ):
+                    errors.append(False)  # correct
+                else:
+                    errors.append(True)  # error
+            else:
+                errors.append(bool(torch.abs(mean_readout - mean_target).ge(threshold).any()))
+
         return errors
         
 
     raise ValueError(
-        f"Unknown error_type {error_type!r}; expected one of {evaluation_error_types}."
+        f"Unknown error_type {error_type!r}; expected one of {config.evaluation_error_types}."
     )
 
 
 def evaluate_trials(
     paradigm,
     n_test_trials,
-    error_type=evaluation_error_type,
-    threshold=evaluation_error_threshold,
+    error_type=config.evaluation_error_type,
+    threshold=config.evaluation_error_threshold,
 ):
     """Run fresh trials of one paradigm with optimized parameters fixed."""
     scope = globals()
-    trial_probabilities = make_trial_probabilities((paradigm,))
+    trial_probabilities = config.make_trial_probabilities((paradigm,))
+    trial_probabilities["valid"] = config.evaluation_valid_trial_probability
     scope["B"] = n_test_trials
     scope["s0"], scope["u0"], scope["rtarg0"], scope["tinfo"] = (
         scope["genrandtrials"](n_test_trials, trial_probabilities)
@@ -166,6 +186,43 @@ def evaluate_trials(
         threshold=threshold,
     )
     return errors, scope["tinfo"]
+
+
+def plot_example_trial(trial_index, title, save_path):
+    """Plot one test trial of the last evaluate_trials call, like train.py does.
+
+    Panels: readout vs target valence, DAN activity, MBON activity, with the
+    trial's CS/US events shaded. The figure is saved to save_path and shown.
+    """
+    scope = globals()
+    # plotutils' functions read these model constants as module globals.
+    for name in ("dt", "cslen", "uslen", "T"):
+        setattr(plotutils, name, scope[name])
+    trial = scope["tinfo"][trial_index]
+
+    fig = plt.figure(figsize=(6, 6))
+    plt.subplot(311)
+    plotutils.plottarg(
+        scope["r"].detach().numpy()[:, :, trial_index],
+        scope["rtarg"].detach().numpy()[:, :, trial_index],
+        trial,
+    )
+    plt.ylabel("valence")
+    plt.title(title, fontsize=9)
+
+    plt.subplot(312)
+    plotutils.plotunits(scope["da"][:, :, trial_index], trial)
+    plt.ylabel("DAN activity")
+
+    plt.subplot(313)
+    plotutils.plotunits(scope["ma"][:, :, trial_index], trial)
+    plt.ylabel("MBON activity")
+
+    plt.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=150)
+    plt.show()
+    plt.close(fig)
 
 
 def realization_error_rates(records, plans, n_realizations, n_test_trials):
@@ -236,13 +293,14 @@ def print_panel_statistics(rates, paradigms, n_realizations):
 
 def run_evaluation_pipeline(
     results_dir=results_root,
-    n_realizations=evaluation_realizations,
-    n_test_trials=evaluation_trials_per_realization,
+    n_realizations=config.evaluation_realizations,
+    n_test_trials=config.evaluation_trials_per_realization,
     epochs_override=None,
-    error_type=evaluation_error_type,
-    threshold=evaluation_error_threshold,
-    load_checkpoints=evaluation_load_checkpoints,
+    error_type=config.evaluation_error_type,
+    threshold=config.evaluation_error_threshold,
+    load_checkpoints=config.evaluation_load_checkpoints,
     checkpoint_dir=None,
+    plot=config.plot_eval,
 ):
     """Train configured network groups, evaluate task paradigms, and save data.
 
@@ -253,10 +311,10 @@ def run_evaluation_pipeline(
     trained, so saved networks can be re-scored, e.g. with another error_type.
     In both modes the per-trial errors go to a new results_dir/eval_<stamp>/.
     """
-    if error_type not in evaluation_error_types:
+    if error_type not in config.evaluation_error_types:
         raise ValueError(
             f"Unknown error_type {error_type!r}; "
-            f"expected one of {evaluation_error_types}."
+            f"expected one of {config.evaluation_error_types}."
         )
     if n_realizations <= 0 or n_test_trials <= 0:
         raise ValueError("n_realizations and n_test_trials must be positive.")
@@ -310,20 +368,20 @@ def run_evaluation_pipeline(
     )
 
     for plan in evaluation_plans:
-        training = get_training_settings(plan["firstorder_only"])
+        training = config.get_training_settings(plan["firstorder_only"])
         n_epochs = (
             training["n_epochs"] if epochs_override is None else epochs_override
         )
         # Existing exec-based model scripts consume these bindings by name.
         scope.update(
             {
-                "B": training_batch_size,
-                "alphada": alpha_da,
+                "B": config.training_batch_size,
+                "alphada": config.alpha_da,
                 "dostdp": True,
                 "doplot": False,
                 "firstorder_only": plan["firstorder_only"],
                 "Nepochs": n_epochs,
-                "lr": learning_rate * np.ones(n_epochs),
+                "lr": config.learning_rate * np.ones(n_epochs),
                 "Nepochspc": max(int(n_epochs / 100), 1),
                 "probs": training["probs"],
             }
@@ -370,6 +428,20 @@ def run_evaluation_pipeline(
                             "of trials."
                         )
 
+                    if plot and realization in config.plot_eval_realizations:
+                        # First test trial of this network, as train.py plots
+                        # batch item 0.
+                        verdict = "error" if errors[0] else "correct"
+                        plot_example_trial(
+                            trial_index=0,
+                            title=(
+                                f"{paradigm} | {condition} | realization {realization} "
+                                f"| trial 0: {verdict} ({error_type})"
+                            ),
+                            save_path=eval_dir / "trial_plots"
+                            / f"{paradigm}_{condition}_{realization}.png",
+                        )
+
                     for trial_index in range(n_test_trials):
                         records.append(
                             {
@@ -396,6 +468,7 @@ def run_evaluation_pipeline(
         "checkpoint_dir": str(checkpoint_dir),
         "error_type": error_type,
         "threshold": threshold,
+        "valid_trial_probability": config.evaluation_valid_trial_probability,
         "n_realizations": n_realizations,
         "n_test_trials": n_test_trials,
         "epochs_override": epochs_override,
