@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from scipy.stats import mannwhitneyu
 
+import paths
 import plotutils
 import training_config as config
 
@@ -26,7 +27,7 @@ evaluation_plans = (
 )
 
 # Output path and .csv file configurations
-results_root = Path(__file__).parent / "results"
+results_root = paths.results
 output_filename = "evaluation_trial_errors.csv"
 run_stamp_format = config.run_stamp_format
 csv_fields = (

@@ -20,7 +20,7 @@ evaluation_error_type = "author_rule"
 evaluation_error_threshold = 0.2
 evaluation_valid_trial_probability = 1.0 # Fraction of valid trials among the TEST trials (=1.0 in paper)
 # If True, eval.py loads the optimized networks saved in the most recent
-# results/train_<stamp>/ folder instead of retraining them 
+# src/results/train_<stamp>/ folder instead of retraining them 
 evaluation_load_checkpoints = True
 # Plot configuration of evaluation trials
 plot_eval = True

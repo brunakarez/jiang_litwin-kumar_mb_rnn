@@ -4,6 +4,30 @@ from torch.autograd import Variable
 import numpy as np
 import matplotlib.pyplot as plt
 
+import paths
+import training_config as config
+
+# Training options. These scripts share variables through exec(), so the
+# settings here control model definition, trial generation, and simulation.
+doplot = True #show output during training
+norecur = False #no recurrent MBON output circuitry
+firstorder_only = False #only train for first-order trials
+dostdp = True #do dopamine-dependent STDP updates
+
+# Each epoch presents a fresh batch of trials to the model
+B = config.training_batch_size #batch size
+
+training = config.get_training_settings(firstorder_only)
+Nepochs = training["n_epochs"]
+probs = training["probs"]
+
+alphada = config.alpha_da #regularization parameter for dopamine activity
+lr = config.learning_rate * np.ones(Nepochs) #learning rate
+Nepochspc = max(int(Nepochs/100),1) #plot training status after this interval
+
+# Load model parameters and plotting helpers into this script's namespace.
+exec(open(paths.scripts / "definemodel.py").read())
+exec(open(paths.scripts / "plotutils.py").read())
 if norecur:
     # Disable selected recurrent pathways and optimize only the remaining
     # trainable parameters (the feedback-to-DAN pathway, biases, inputs, readout).
@@ -16,7 +40,7 @@ if norecur:
     Joo.data[:] = 0
     train_vars = [Jdo,bm,bd,bo,wou,wrm]
 
-exec(open("gentrials.py").read())
+exec(open(paths.scripts / "gentrials.py").read())
 
 # RMSprop updates the network parameters after each batch. KC-to-MBON weights
 # are updated online inside runmodel.py, not by this optimizer.
@@ -40,7 +64,7 @@ for ei in range(Nepochs):
 
     # Simulate the trial through time, producing activity, readout, and loss
     # components used below. runmodel.py reads the arrays and parameters above.
-    exec(open("runmodel.py").read())
+    exec(open(paths.scripts / "runmodel.py").read())
 
     # Match the model readout to the target valence and penalize excess
     # dopamine activity during baseline periods.
@@ -58,6 +82,7 @@ for ei in range(Nepochs):
     if (ei % Nepochspc) == 0:
         if doplot:
             plt.clf()
+            # Two extra panels for the KC-to-MBON weight changes when they exist.
             npanels = 6 if dostdp else 4
             fig = plt.figure(figsize=(6,2*npanels))
             plt.subplot(npanels,1,1)
@@ -82,6 +107,8 @@ for ei in range(Nepochs):
             plt.xlabel("Time (s)")
 
             if dostdp:
+                # Total |W(t+1) - W(t)| over all KC-to-MBON synapses, per step
+                # and cumulated over the trial.
                 ax_abs = plt.subplot(npanels,1,5)
                 ax_cum = plt.subplot(npanels,1,6)
                 plotweightchanges(dwa[:,:,:,0],tinfo[0],ax_abs,ax_cum)
@@ -94,3 +121,4 @@ for ei in range(Nepochs):
         curt = time.time()
         print("\r" + str(int(ei/Nepochspc)) + "%, ", np.round(curt-lastt,2), "seconds", end="")
         lastt = curt
+
