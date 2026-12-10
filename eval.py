@@ -63,10 +63,17 @@ def checkpoint_path(checkpoint_dir, plan_name, condition, realization):
     return Path(checkpoint_dir) / f"theta_{plan_name}_{condition}_{realization}.pt"
 
 
-def dw_summary_path(checkpoint_dir, plan_name, condition, realization):
-    """Return the path to the file holding one network's per-epoch weight-change summary.
+def dw_summary_path(eval_dir, paradigm, condition, realization):
+    """Return the path to one network's test-trial weight-change summary.
+
+    The file holds an array of shape (T, n_test_trials): sum_ij |W_ij(t+1) -
+    W_ij(t)| for each time step and test trial of one paradigm. Column b is
+    trial_index b in evaluation_trial_errors.csv.
     """
-    return Path(checkpoint_dir) / f"dwsummary_{plan_name}_{condition}_{realization}.npy"
+    return (
+        Path(eval_dir) / "dw_summary"
+        / f"dwsummary_{paradigm}_{condition}_{realization}.npy"
+    )
 
 
 def compute_trial_errors(
@@ -317,6 +324,7 @@ def run_evaluation_pipeline(
     load_checkpoints=config.evaluation_load_checkpoints,
     checkpoint_dir=None,
     plot=config.plot_eval,
+    save_dw_summary=config.evaluation_save_dw_summary,
 ):
     """Train configured network groups, evaluate task paradigms, and save data.
 
@@ -326,6 +334,8 @@ def run_evaluation_pipeline(
     (default: the most recent results_dir/train_<stamp>/ folder) instead of
     trained, so saved networks can be re-scored, e.g. with another error_type.
     In both modes the per-trial errors go to a new results_dir/eval_<stamp>/.
+    With save_dw_summary=True, the test trials' weight-change summaries go to
+    results_dir/eval_<stamp>/dw_summary/ 
     """
     if error_type not in config.evaluation_error_types:
         raise ValueError(
@@ -399,7 +409,6 @@ def run_evaluation_pipeline(
                 "lr": config.learning_rate * np.ones(n_epochs),
                 "Nepochspc": max(int(n_epochs / 100), 1),
                 "probs": training["probs"],
-                "track_dw_summary": config.track_dw_summary,
             }
         )
 
@@ -431,13 +440,6 @@ def run_evaluation_pipeline(
                             },
                             checkpoint,
                         )
-                        if scope["store_dw_summary"]:
-                            np.save(
-                                dw_summary_path(
-                                    checkpoint_dir, plan["name"], condition, realization
-                                ),
-                                scope["dw_summary"],
-                            )
 
                 for paradigm_index, paradigm in enumerate(plan["paradigms"]):
                     test_seed = realization + 100_000 * (paradigm_index + 1)
@@ -451,6 +453,13 @@ def run_evaluation_pipeline(
                             f"{paradigm} evaluation returned an unexpected number "
                             "of trials."
                         )
+
+                    if save_dw_summary:
+                        summary_path = dw_summary_path(
+                            eval_dir, paradigm, condition, realization
+                        )
+                        summary_path.parent.mkdir(parents=True, exist_ok=True)
+                        np.save(summary_path, np.abs(scope["dwa"]).sum(axis=(1, 2)))
 
                     if plot and realization in config.plot_eval_realizations:
                         # First test trial of this network, as train.py plots
@@ -496,6 +505,7 @@ def run_evaluation_pipeline(
         "n_realizations": n_realizations,
         "n_test_trials": n_test_trials,
         "epochs_override": epochs_override,
+        "save_dw_summary": save_dw_summary,
     }
     (eval_dir / "run_info.json").write_text(json.dumps(run_info, indent=2) + "\n")
     if not load_checkpoints:

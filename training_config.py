@@ -7,7 +7,6 @@ alpha_da = 0.01
 learning_rate = 0.001
 firstorder_training_epochs = 2000
 associative_training_epochs = 5000
-track_dw_summary = True
 run_stamp_format = "%d%m%y_%H%M%S"
 ## Evaluation settings
 evaluation_realizations = 20
@@ -22,6 +21,11 @@ evaluation_load_checkpoints = True
 # Plot configuration of evaluation trials
 plot_eval = True
 plot_eval_realizations = (0,)
+# If True, eval.py saves, for every network and paradigm, the total absolute
+# KC-to-MBON weight change of each test trial at each time step:
+# np.abs(dwa).sum(axis=(1, 2)), shape (T, n_test_trials) = (200, 50), as
+# results/eval_<stamp>/dw_summary/dwsummary_<paradigm>_<condition>_<realization>.npy
+evaluation_save_dw_summary = True
 
 
 def make_trial_probabilities(selected_trial_types):

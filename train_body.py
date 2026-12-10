@@ -25,11 +25,6 @@ opt = torch.optim.RMSprop(train_vars,lr=lr[0])
 # Store one scalar training loss per epoch.
 track_loss = np.zeros(Nepochs)
 
-# Store, for every epoch, |W^{KC->MBON}(t+1) - W^{KC->MBON}(t)| for all t of each trial in the batch
-store_dw_summary = track_dw_summary and dostdp
-if store_dw_summary:
-    dw_summary = np.zeros([Nepochs,T,B],dtype=np.float32)
-
 lastt = time.time()
 for ei in range(Nepochs):
     # Apply this epoch's learning rate (currently constant across epochs).
@@ -53,8 +48,6 @@ for ei in range(Nepochs):
     loss_da = alphada*dacost/B
     loss = loss_err + loss_da
     track_loss[ei] = loss
-    if store_dw_summary:
-        dw_summary[ei] = np.abs(dwa).sum(axis=(1,2))
 
     # Backpropagate through the simulated batch and update train_vars.
     loss.backward()
