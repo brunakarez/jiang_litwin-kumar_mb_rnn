@@ -25,6 +25,11 @@ opt = torch.optim.RMSprop(train_vars,lr=lr[0])
 # Store one scalar training loss per epoch.
 track_loss = np.zeros(Nepochs)
 
+# Store, for every epoch, |W^{KC->MBON}(t+1) - W^{KC->MBON}(t)| for all t of each trial in the batch
+store_dw_summary = track_dw_summary and dostdp
+if store_dw_summary:
+    dw_summary = np.zeros([Nepochs,T,B],dtype=np.float32)
+
 lastt = time.time()
 for ei in range(Nepochs):
     # Apply this epoch's learning rate (currently constant across epochs).
@@ -48,6 +53,8 @@ for ei in range(Nepochs):
     loss_da = alphada*dacost/B
     loss = loss_err + loss_da
     track_loss[ei] = loss
+    if store_dw_summary:
+        dw_summary[ei] = np.abs(dwa).sum(axis=(1,2))
 
     # Backpropagate through the simulated batch and update train_vars.
     loss.backward()
@@ -58,27 +65,33 @@ for ei in range(Nepochs):
     if (ei % Nepochspc) == 0:
         if doplot:
             plt.clf()
-            fig = plt.figure(figsize=(6,8))
-            plt.subplot(411)
+            npanels = 6 if dostdp else 4
+            fig = plt.figure(figsize=(6,2*npanels))
+            plt.subplot(npanels,1,1)
             if ei > 0:
                 plt.semilogy(track_loss[:ei])
             plt.xlim(0,Nepochs)
             plt.xlabel("epoch")
             plt.ylabel("loss")
 
-            plt.subplot(412)
+            plt.subplot(npanels,1,2)
             plottarg(r.detach().numpy()[:,:,0],rtarg.detach().numpy()[:,:,0],tinfo[0])
             plt.ylabel("valence")
 
-            plt.subplot(413)
+            plt.subplot(npanels,1,3)
             plotunits(da[:,:,0],tinfo[0])
             plt.ylabel("DAN activity")
             plt.xlabel("Time (s)")
 
-            plt.subplot(414)
+            plt.subplot(npanels,1,4)
             plotunits(ma[:,:,0],tinfo[0])
             plt.ylabel("MBON activity")
             plt.xlabel("Time (s)")
+
+            if dostdp:
+                ax_abs = plt.subplot(npanels,1,5)
+                ax_cum = plt.subplot(npanels,1,6)
+                plotweightchanges(dwa[:,:,:,0],tinfo[0],ax_abs,ax_cum)
 
             plt.tight_layout()
 

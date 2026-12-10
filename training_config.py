@@ -7,6 +7,9 @@ alpha_da = 0.01
 learning_rate = 0.001
 firstorder_training_epochs = 2000
 associative_training_epochs = 5000
+track_dw_summary = True
+run_stamp_format = "%d%m%y_%H%M%S"
+## Evaluation settings
 evaluation_realizations = 20
 evaluation_trials_per_realization = 50
 evaluation_error_types = ("all_or_none", "average", "relative_tolerance", "author_rule")

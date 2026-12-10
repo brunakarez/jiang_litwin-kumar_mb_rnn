@@ -28,7 +28,7 @@ evaluation_plans = (
 # Output path and .csv file configurations
 results_root = Path(__file__).parent / "results"
 output_filename = "evaluation_trial_errors.csv"
-run_stamp_format = "%d%m%y_%H%M%S"
+run_stamp_format = config.run_stamp_format
 csv_fields = (
     "paradigm",
     "training_regime",
@@ -59,8 +59,14 @@ parameter_names = (
 
 
 def checkpoint_path(checkpoint_dir, plan_name, condition, realization):
-    """Return the file holding one optimized network's parameters."""
+    """Return the path to the file holding one optimized network's parameters."""
     return Path(checkpoint_dir) / f"theta_{plan_name}_{condition}_{realization}.pt"
+
+
+def dw_summary_path(checkpoint_dir, plan_name, condition, realization):
+    """Return the path to the file holding one network's per-epoch weight-change summary.
+    """
+    return Path(checkpoint_dir) / f"dwsummary_{plan_name}_{condition}_{realization}.npy"
 
 
 def compute_trial_errors(
@@ -82,7 +88,7 @@ def compute_trial_errors(
     "relative_tolerance": same as "average", but the threshold is relative to the target magnitude.
         When the target is zero, the absolute threshold is used instead.
     "author_rule": same as "average", but uses an exception for extinction so that the second A presentation is also checked: the network must 
-#       first recall the full association to then extinguish it. Adapted from raw code provided by the author.         
+        first recall the full association to then extinguish it. Adapted from raw code provided by the author.         
     """
     if error_type == "all_or_none":
         errors = (
@@ -191,17 +197,20 @@ def evaluate_trials(
 def plot_example_trial(trial_index, title, save_path):
     """Plot one test trial of the last evaluate_trials call, like train.py does.
 
-    Panels: readout vs target valence, DAN activity, MBON activity, with the
-    trial's CS/US events shaded. The figure is saved to save_path and shown.
+    Panels: readout vs target valence, DAN activity, MBON activity and, when
+    plasticity is on, the total |KC-to-MBON weight change| per step and
+    cumulated, with the trial's
+    CS/US events shaded. The figure is saved to save_path and shown.
     """
     scope = globals()
     # plotutils' functions read these model constants as module globals.
     for name in ("dt", "cslen", "uslen", "T"):
         setattr(plotutils, name, scope[name])
     trial = scope["tinfo"][trial_index]
+    n_panels = 5 if scope["dostdp"] else 3
 
-    fig = plt.figure(figsize=(6, 6))
-    plt.subplot(311)
+    fig = plt.figure(figsize=(6, 2 * n_panels))
+    plt.subplot(n_panels, 1, 1)
     plotutils.plottarg(
         scope["r"].detach().numpy()[:, :, trial_index],
         scope["rtarg"].detach().numpy()[:, :, trial_index],
@@ -210,13 +219,20 @@ def plot_example_trial(trial_index, title, save_path):
     plt.ylabel("valence")
     plt.title(title, fontsize=9)
 
-    plt.subplot(312)
+    plt.subplot(n_panels, 1, 2)
     plotutils.plotunits(scope["da"][:, :, trial_index], trial)
     plt.ylabel("DAN activity")
 
-    plt.subplot(313)
+    plt.subplot(n_panels, 1, 3)
     plotutils.plotunits(scope["ma"][:, :, trial_index], trial)
     plt.ylabel("MBON activity")
+
+    if scope["dostdp"]:
+        ax_abs = plt.subplot(n_panels, 1, 4)
+        ax_cum = plt.subplot(n_panels, 1, 5)
+        plotutils.plotweightchanges(
+            scope["dwa"][:, :, :, trial_index], trial, ax_abs, ax_cum
+        )
 
     plt.tight_layout()
     save_path.parent.mkdir(parents=True, exist_ok=True)
@@ -375,7 +391,6 @@ def run_evaluation_pipeline(
         # Existing exec-based model scripts consume these bindings by name.
         scope.update(
             {
-                "B": config.training_batch_size,
                 "alphada": config.alpha_da,
                 "dostdp": True,
                 "doplot": False,
@@ -384,6 +399,7 @@ def run_evaluation_pipeline(
                 "lr": config.learning_rate * np.ones(n_epochs),
                 "Nepochspc": max(int(n_epochs / 100), 1),
                 "probs": training["probs"],
+                "track_dw_summary": config.track_dw_summary,
             }
         )
 
@@ -406,6 +422,7 @@ def run_evaluation_pipeline(
                         for name, value in torch.load(checkpoint).items():
                             scope[name].data.copy_(value)
                     else:
+                        scope["B"] = config.training_batch_size
                         exec((Path(__file__).with_name("train_body.py")).read_text(), scope)
                         torch.save(
                             {
@@ -414,6 +431,13 @@ def run_evaluation_pipeline(
                             },
                             checkpoint,
                         )
+                        if scope["store_dw_summary"]:
+                            np.save(
+                                dw_summary_path(
+                                    checkpoint_dir, plan["name"], condition, realization
+                                ),
+                                scope["dw_summary"],
+                            )
 
                 for paradigm_index, paradigm in enumerate(plan["paradigms"]):
                     test_seed = realization + 100_000 * (paradigm_index + 1)

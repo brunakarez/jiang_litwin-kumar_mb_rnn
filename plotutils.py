@@ -1,3 +1,5 @@
+from itertools import count
+
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -111,12 +113,65 @@ def plotunits(r,tinfo):
 
     # Hide the neuron-index scale, but label simulation times in seconds.
     plt.yticks(())
+    settimeticks(trial_length)
+
+
+def settimeticks(trial_length):
+    """Label the x-axis of the current axes in seconds.
+
+    x positions stay in simulation steps (so they line up with the event
+    shading from ``plotfill``); only the tick labels are converted using the
+    global ``dt``.
+    """
     plt.xlim(0,trial_length)
     tick_interval_s = 20.
     tick_times_s = np.arange(0, trial_length*dt + 1e-9, tick_interval_s)
     tick_steps = tick_times_s / dt
     plt.xticks(tick_steps, [f"{time_s:g}" for time_s in tick_times_s])
     plt.xlabel("Time (s)")
+
+
+def plotweightchanges(dw,tinfo,ax_abs,ax_cum):
+    """Plot the total amount of KC-to-MBON plasticity over one trial.
+
+    Parameters
+    ----------
+    dw : ndarray, shape (T, M, S)
+        Weight change W(t+1) - W(t) for one batch item (``dwa[:,:,:,b]``).
+    tinfo : dict
+        Trial metadata used to shade stimulus and reinforcement periods.
+    ax_abs, ax_cum : matplotlib Axes
+        Axes for the per-step change and for its cumulative sum.
+
+    ax_abs shows  A(t) = sum_ij |dW_ij(t)|, the total absolute change over all
+    synapses (all MBONs i and KCs j) made at step t. Taking the absolute value
+    before summing means depression and potentiation both count and cannot
+    cancel. ax_cum shows its running sum over time, sum_{t' <= t} A(t'), the
+    total amount of change so far in the trial. W is not reset at the activity
+    resets (30 s, 60 s), so the full trial is plotted without gaps.
+
+    Weights are dimensionless (they scale normalized KC rates into MBON input),
+    so values are in arbitrary units (a.u.); one step is dt seconds.
+    """
+    abs_change = np.abs(dw).sum(axis=(1,2))  # (T,): sum over MBONs and KCs
+    cum_change = np.cumsum(abs_change)       # (T,): running total over time
+    trial_length = len(abs_change)
+    steps = np.arange(trial_length)
+
+    panels = (
+        (ax_abs, abs_change, "Σ|ΔW| per step\n(a.u. / %g s)" % dt),
+        (ax_cum, cum_change, "cumulative Σ|ΔW|\n(a.u.)"),
+    )
+    for ax, values, label in panels:
+        plt.sca(ax)  # plotfill and settimeticks draw on the current axes
+        top = 1.05*values.max() if values.max() > 0 else 1.
+        plotfill(tinfo,0,top)
+        ax.plot(steps,values,"k")
+        ax.set_ylim(0,top)
+        # Use scientific notation for the small per-step values.
+        ax.ticklabel_format(axis="y",style="sci",scilimits=(-2,3))
+        ax.set_ylabel(label,fontsize=8)
+        settimeticks(trial_length)
 
 # Below, added by Bruna
 def realization_error_rates(trial_errors, paradigm, condition):

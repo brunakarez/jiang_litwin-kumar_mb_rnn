@@ -1,15 +1,12 @@
 import torch
 import time
+from datetime import datetime
+from pathlib import Path
 from torch.autograd import Variable
 import numpy as np
 import matplotlib.pyplot as plt
 
-from training_config import (
-    alpha_da,
-    get_training_settings,
-    learning_rate,
-    training_batch_size,
-)
+import training_config as config
 
 # Training options. These scripts share variables through exec(), so the
 # settings here control model definition, trial generation, and simulation.
@@ -19,14 +16,14 @@ firstorder_only = False #only train for first-order trials
 dostdp = True #do dopamine-dependent STDP updates
 
 # Each epoch presents a fresh batch of trials to the model
-B = training_batch_size #batch size
+B = config.training_batch_size #batch size
 
-training = get_training_settings(firstorder_only)
+training = config.get_training_settings(firstorder_only)
 Nepochs = training["n_epochs"]
 probs = training["probs"]
 
-alphada = alpha_da #regularization parameter for dopamine activity
-lr = learning_rate * np.ones(Nepochs) #learning rate
+alphada = config.alpha_da #regularization parameter for dopamine activity
+lr = config.learning_rate * np.ones(Nepochs) #learning rate
 Nepochspc = max(int(Nepochs/100),1) #plot training status after this interval
 
 # Load model parameters and plotting helpers into this script's namespace.
@@ -53,6 +50,11 @@ opt = torch.optim.RMSprop(train_vars,lr=lr[0])
 # Store one scalar training loss per epoch.
 track_loss = np.zeros(Nepochs)
 
+# Store, for every epoch, |W^{KC->MBON}(t+1) - W^{KC->MBON}(t)| for all t of each trial in the batch
+store_dw_summary = config.track_dw_summary and dostdp
+if store_dw_summary:
+    dw_summary = np.zeros([Nepochs,T,B],dtype=np.float32)
+
 lastt = time.time()
 for ei in range(Nepochs):
     # Apply this epoch's learning rate (currently constant across epochs).
@@ -76,6 +78,8 @@ for ei in range(Nepochs):
     loss_da = alphada*dacost/B
     loss = loss_err + loss_da
     track_loss[ei] = loss
+    if store_dw_summary:
+        dw_summary[ei] = np.abs(dwa).sum(axis=(1,2))
 
     # Backpropagate through the simulated batch and update train_vars.
     loss.backward()
@@ -86,27 +90,36 @@ for ei in range(Nepochs):
     if (ei % Nepochspc) == 0:
         if doplot:
             plt.clf()
-            fig = plt.figure(figsize=(6,8))
-            plt.subplot(411)
+            # Two extra panels for the KC-to-MBON weight changes when they exist.
+            npanels = 6 if dostdp else 4
+            fig = plt.figure(figsize=(6,2*npanels))
+            plt.subplot(npanels,1,1)
             if ei > 0:
                 plt.semilogy(track_loss[:ei])
             plt.xlim(0,Nepochs)
             plt.xlabel("epoch")
             plt.ylabel("loss")
 
-            plt.subplot(412)
+            plt.subplot(npanels,1,2)
             plottarg(r.detach().numpy()[:,:,0],rtarg.detach().numpy()[:,:,0],tinfo[0])
             plt.ylabel("valence")
 
-            plt.subplot(413)
+            plt.subplot(npanels,1,3)
             plotunits(da[:,:,0],tinfo[0])
             plt.ylabel("DAN activity")
             plt.xlabel("Time (s)")
 
-            plt.subplot(414)
+            plt.subplot(npanels,1,4)
             plotunits(ma[:,:,0],tinfo[0])
             plt.ylabel("MBON activity")
             plt.xlabel("Time (s)")
+
+            if dostdp:
+                # Total |W(t+1) - W(t)| over all KC-to-MBON synapses, per step
+                # and cumulated over the trial.
+                ax_abs = plt.subplot(npanels,1,5)
+                ax_cum = plt.subplot(npanels,1,6)
+                plotweightchanges(dwa[:,:,:,0],tinfo[0],ax_abs,ax_cum)
 
             plt.tight_layout()
 
@@ -118,3 +131,9 @@ for ei in range(Nepochs):
         lastt = curt
 
 
+if store_dw_summary:
+    train_dir = Path("results") / ("train_" + datetime.now().strftime(config.run_stamp_format))
+    train_dir.mkdir(parents=True, exist_ok=True)
+    dw_summary_path = train_dir / "dw_summary.npy"
+    np.save(dw_summary_path, dw_summary)
+    print("\nSaved weight-change summary", dw_summary.shape, "to", dw_summary_path)

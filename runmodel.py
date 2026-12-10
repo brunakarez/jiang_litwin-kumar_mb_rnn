@@ -31,6 +31,8 @@ oa = np.zeros([T,O,B])
 if dostdp:
     # Record KC-to-MBON weights through time (before each step's update).
     wa = np.zeros([T,M,S,B])
+    # Record the change in KC-to-MBON weights made at each step
+    dwa = np.zeros([T,M,S,B],dtype=np.float32)
 
 # Behavioral readout and accumulated dopamine-activity regularizer.
 r = torch.zeros(T,R,B)
@@ -83,9 +85,12 @@ for ti in range(T):
         stdp_update = stdpfac * (-torch.einsum('ib,jb->ijb',(dastdp,sbar)) + torch.einsum('ib,jb->ijb',(dastdpbar,s[ti,:,:]))) #anti-Hebbian
 
         # Apply the bounded candidate update, then let the stored weight relax
-        # toward it with time constant tauw.
+        # toward it with time constant tauw. dw is this step's weight change,
+        # W(ti+1) - W(ti); it is kept as a named term so it can be recorded.
         wfast = torch.relu(w + dt*(stdp_update - torch.relu(stdp_update - (wmax - w)))) #update that does not exceed wmax
-        w = w + (dt/tauw)*(wfast - w)
+        dw = (dt/tauw)*(wfast - w)
+        w = w + dw
+        dwa[ti,:,:,:] = dw.detach()
 
         # Update low-pass eligibility traces for the next time step and add a
         # penalty for DAN activity above baseline when there is no input.
