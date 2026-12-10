@@ -1,13 +1,17 @@
 """Shared training and evaluation settings for conditioning tasks."""
-
+## Save configuration
+run_stamp_format = "%d%m%y_%H%M%S"
+## Trial settings
 trial_types = ("firstorder", "secondorder", "extinction")
 valid_trial_probability = 0.5
+## Training settings
 training_batch_size = 30
 alpha_da = 0.01
 learning_rate = 0.001
 firstorder_training_epochs = 2000
 associative_training_epochs = 5000
-run_stamp_format = "%d%m%y_%H%M%S"
+# If True, saves sum_i,j | W_{ij}(t+1) - W_{ij}(t)|, shape (T, n_test_trials) = (200, 50)
+evaluation_save_dw_summary = True
 ## Evaluation settings
 evaluation_realizations = 20
 evaluation_trials_per_realization = 50
@@ -21,12 +25,6 @@ evaluation_load_checkpoints = True
 # Plot configuration of evaluation trials
 plot_eval = True
 plot_eval_realizations = (0,)
-# If True, eval.py saves, for every network and paradigm, the total absolute
-# KC-to-MBON weight change of each test trial at each time step:
-# np.abs(dwa).sum(axis=(1, 2)), shape (T, n_test_trials) = (200, 50), as
-# results/eval_<stamp>/dw_summary/dwsummary_<paradigm>_<condition>_<realization>.npy
-evaluation_save_dw_summary = True
-
 
 def make_trial_probabilities(selected_trial_types):
     """Return a trial-sampling distribution for the selected task types."""
