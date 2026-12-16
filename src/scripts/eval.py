@@ -73,7 +73,7 @@ def dw_summary_path(eval_dir, paradigm, condition, realization):
     """
     return (
         Path(eval_dir) / "dw_summary"
-        / f"dwsummary_{paradigm}_{condition}_{realization}.npy"
+        / f"dw_{paradigm}_{condition}_{realization}.npy"
     )
 
 

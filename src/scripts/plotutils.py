@@ -208,6 +208,56 @@ def add_significance_stars(ax, x1, x2, y, stars, bracket_height=0.02):
     ax.plot([x1, x1, x2, x2], [y, y + bracket_height, y + bracket_height, y], color="k", lw=1)
     ax.text((x1 + x2) / 2, y + bracket_height, stars, ha='center', va='bottom', fontsize=12)
 
+def grouped_barplot(data, y, paradigms, conditions, ax=None, **barplot_kws):
+    """Bar plot of column ``y`` with paradigms as the outer x level and network conditions
+    as the inner level (hue). Extra keyword arguments go to sns.barplot.
+
+    Returns (fig, ax, bar_center), where bar_center(paradigm_idx, condition) is the x
+    position of one bar, used to place the significance brackets.
+    """
+    paradigms = list(paradigms)
+    conditions = list(conditions)
+    colors = ["#000000", "#FF0000", "#808080"]
+    color_palette = {condition: color for condition, color in zip(conditions, colors)}
+
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(10, 6))
+    else:
+        fig = ax.figure
+    bar_width = 0.8  # seaborn's default total width of a group of hue bars
+    sns.barplot(x="paradigm", y=y, hue="network_condition", data=data,
+                order=paradigms, hue_order=conditions, width=bar_width, palette=color_palette,
+                ax=ax, **barplot_kws)
+
+    # With x=paradigm and hue=condition, paradigm i is centred at x=i and its hue bars are
+    # spread evenly across bar_width.
+    def bar_center(paradigm_idx, condition):
+        hue_idx = conditions.index(condition)
+        return paradigm_idx - bar_width / 2 + bar_width * (hue_idx + 0.5) / len(conditions)
+
+    return fig, ax, bar_center
+
+def add_significance_brackets(ax, bar_center, paradigms, conditions, reference_condition,
+                               p_value, y_position, step, bracket_height=0.02):
+    """In every paradigm, compare each non-reference condition to ``reference_condition``
+    (default: the first entry of ``conditions``) and draw one bracket with stars per
+    comparison, the lowest at ``y_position`` and the others stacked ``step`` apart.
+    ``p_value(paradigm, condition_a, condition_b)`` returns the p-value of one comparison.
+    """
+    conditions = list(conditions)
+    if reference_condition is None:
+        reference_condition = conditions[0]
+    others = [c for c in conditions if c != reference_condition]
+
+    for paradigm_idx, paradigm in enumerate(paradigms):
+        for level, other in enumerate(others):
+            add_significance_stars(ax,
+                                   bar_center(paradigm_idx, reference_condition),
+                                   bar_center(paradigm_idx, other),
+                                   y_position + level * step,
+                                   p_value_to_stars(p_value(paradigm, reference_condition, other)),
+                                   bracket_height=bracket_height)
+
 def plot_test_error(trial_errors, paradigms, conditions, y_position=None, reference_condition=None,
                     title="Mean Test Errors by Paradigm and Network Condition", show=True, ax=None):
     """Bar plot of test error per paradigm and network condition, with significance stars.
@@ -219,45 +269,22 @@ def plot_test_error(trial_errors, paradigms, conditions, y_position=None, refere
     file); the figure is returned in both cases. If ``ax`` is given, the plot is drawn into
     that existing axes (e.g. one panel of a multi-panel figure) instead of a new figure.
     """
-    paradigms = list(paradigms)
-    conditions = list(conditions)
-    colors = ["#000000", "#FF0000", "#808080"]
-    color_palette = {condition: color for condition, color in zip(conditions, colors)}
-    if reference_condition is None:
-        reference_condition = conditions[0]
-
-    if ax is None:
-        fig, ax = plt.subplots(figsize=(10, 6))
-    else:
-        fig = ax.figure
-    bar_width = 0.8  # seaborn's default total width of a group of hue bars
-    sns.barplot(x="paradigm", y="error", hue="network_condition", data=trial_errors,
-                order=paradigms, hue_order=conditions, width=bar_width, palette=color_palette, ax=ax)
+    fig, ax, bar_center = grouped_barplot(trial_errors, "error", paradigms, conditions, ax=ax)
     ax.set_title(title)
-
-    # With x=paradigm and hue=condition, paradigm i is centred at x=i and its hue bars are
-    # spread evenly across bar_width.
-    n_conditions = len(conditions)
-    def bar_center(paradigm_idx, condition):
-        hue_idx = conditions.index(condition)
-        return paradigm_idx - bar_width / 2 + bar_width * (hue_idx + 0.5) / n_conditions
 
     if y_position is None:
         means = trial_errors.groupby(["paradigm", "network_condition"])["error"].mean()
         y_position = means.max() + 0.05
     step = 0.08  # vertical spacing between stacked brackets
 
-    for paradigm_idx, paradigm in enumerate(paradigms):
-        others = [c for c in conditions if c != reference_condition]
-        for level, other in enumerate(others):
-            p_value = calculate_significance(trial_errors, paradigm, reference_condition, other)
-            add_significance_stars(ax,
-                                   bar_center(paradigm_idx, reference_condition),
-                                   bar_center(paradigm_idx, other),
-                                   y_position + level * step,
-                                   p_value_to_stars(p_value))
+    add_significance_brackets(
+        ax, bar_center, paradigms, conditions, reference_condition,
+        lambda paradigm, a, b: calculate_significance(trial_errors, paradigm, a, b),
+        y_position, step)
 
     ax.set_ylim(top=y_position + len(conditions) * step + 0.05)
     if show:
         plt.show()
     return fig
+
+

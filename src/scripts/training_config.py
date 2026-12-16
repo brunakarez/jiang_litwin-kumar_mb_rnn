@@ -1,9 +1,14 @@
 """Shared training and evaluation settings for conditioning tasks."""
 ## Save configuration
 run_stamp_format = "%d%m%y_%H%M%S"
+
 ## Trial settings
 trial_types = ("firstorder", "secondorder", "extinction")
 valid_trial_probability = 0.5
+dt = .5 #timestep
+T = int(100/dt) #trial length
+resettimes = [int(30/dt),int(60/dt)]
+
 ## Training settings
 training_batch_size = 30
 alpha_da = 0.01

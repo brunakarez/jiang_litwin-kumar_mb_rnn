@@ -3,6 +3,8 @@ import time
 from torch.autograd import Variable
 import numpy as np
 
+from training_config import dt, T, resettimes
+
 f = 0.1 #fraction of active KCs
 M = 20 #number of MBONs
 D = 20 #number of DANs
@@ -11,7 +13,6 @@ R = 1 #size of readout vector
 O = 60 #number of "other" (feedback) neurons
 S = 200 #size of input vector (total number of KCs)
 
-dt = .5 #timestep
 tau = 5 #stdp time constant
 tauw = 5 #stdp time constant
 stdpfac = 1. #scaling factor for STDP
@@ -23,8 +24,6 @@ dinit = 0.1 #initial DAN activity
 dus = int(2/dt) #time between CS/US
 cslen = int(2/dt) #CS presentation length
 uslen = int(2/dt) #US presentation length
-T = int(100/dt) #trial length
-resettimes = [int(30/dt),int(60/dt)]
 
 def initrand(X,Y,scalefac=.5): #random weight initialization
     return (scalefac*np.random.standard_normal([X,Y])/np.sqrt(Y)).astype(np.float32)
