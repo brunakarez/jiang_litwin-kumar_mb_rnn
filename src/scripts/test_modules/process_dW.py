@@ -106,19 +106,44 @@ def dW_total_per_network(dW_df: pd.DataFrame) -> pd.DataFrame:
     per_network = per_trial.groupby(keys, observed=True).mean()
     return per_network.rename("dw_total").reset_index()
 
-def plot_dW_total(dw_totals, paradigms=("firstorder", "extinction", "secondorder"),
-                  conditions=("control", "norecur", "init"), reference_condition=None,
+def plot_dW_total(dw_totals: pd.DataFrame, 
+                  paradigms: tuple[str, ...] = ("firstorder", "extinction", "secondorder"),
+                  conditions: tuple[str, ...] = ("control", "norecur", "init"), reference_condition: str | None = None,
                   errorbar="se", title="Total KC-to-MBON Weight Change by Paradigm and Network Condition",
-                  show=True, ax=None):
+                  save_path: Path | None = None, file_format: str = "svg",
+                  show: bool = True, ax: plt.Axes | None = None):
     """Bar plot of the total weight change per paradigm and network condition, with significance stars.
 
-    ``dw_totals`` has one row per network, as returned by process_dW.dW_total_per_network:
-    columns paradigm, network_condition, realization and dw_total (sum_t sum_ij |dW_ij(t)|,
-    averaged over the test trials of the network). Bars are the mean over networks and
-    ``errorbar`` is passed to seaborn ("se": standard error over networks). Each
-    non-reference condition is compared to ``reference_condition`` (default: the first
-    entry of ``conditions``) within every paradigm using a Mann-Whitney U test on the
-    per-network values. ``show`` and ``ax`` work as in plot_test_error.
+    Parameters
+    ----------
+    - dw_totals : pd.DataFrame
+        Long dataframe from load_and_process_dW_arrays() or load_dW_df(), has one row per network, as returned by process_dW.dW_total_per_network:
+        columns are "paradigm", "network_condition", "realization" and "dw_total" (sum_t sum_ij |dW_ij(t)|,
+        averaged over the test trials of the network). 
+    - paradigms : tuple[str, ...]
+        Names of experimental paradigms to include in the plot. Default is ("firstorder", "extinction", "secondorder").
+    - conditions : tuple[str, ...]
+        Names of network conditions (architectures) to include in the plot. Default is ("control", "norecur", "init").
+    - reference_condition : str | None
+        The reference condition to compare against. If None, the first condition is used.
+    - errorbar : str
+        The type of error bar to display. "se" for standard error, "ci" for confidence interval.
+    - title : str
+        The title of the plot.
+    - save_path : Path | None
+        The path to save the plot. If None, the plot is not saved.
+    - file_format : str
+        The format of the saved file.
+    - show : bool
+        Whether to display the plot. 
+        Set to False to prevent several windows from popping up when running in a script with a loop.
+    - ax : plt.Axes | None
+        The axes object to use for the plot. If None, a new figure is created.
+
+    Returns
+    -------
+    - fig : plt.Figure
+        Figure with a bar plot of the total weight change per paradigm and network condition. Bars are the mean over networks.
     """
     # Plain strings, so category dtypes from dW_df do not change the order or add empty bars.
     data = dw_totals.astype({"paradigm": str, "network_condition": str})
@@ -147,12 +172,17 @@ def plot_dW_total(dw_totals, paradigms=("firstorder", "extinction", "secondorder
         y_position, step, bracket_height=0.02 * y_top)
 
     ax.set_ylim(top=y_position + len(conditions) * step)
+
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, format=file_format, dpi=150)
     if show:
         plt.show()
     return fig
 
-def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms=("firstorder", "extinction", "secondorder"), eval_run_dir: str | None = None, save_path: Path | None = None,
-                        file_format: str = "svg", show: bool = True):
+def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms: tuple[str, ...] = ("firstorder", "extinction", "secondorder"), 
+                        eval_run_dir: str | None = None, save_path: Path | None = None,
+                        file_format: str = "svg", show: bool = True
+                        ) -> plt.Figure:
     """Similar to function plot_dW_total, but plots the change in W^{KC->MBON} weights separately for the three
     intervals defining the conditioning experiment : [0, t_1], [t_1, t_2], [t_2, T]. 
     Here, t_1 = 30/dt time steps, t_2 = 60/dt time steps, and T = 100/dt time steps.
@@ -171,7 +201,13 @@ def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms=("firstorder", "extinctio
     - file_format : str
         The format of the saved figure.
     - show : bool
-        If True, display the figure. The figure is returned in both cases."""
+        If True, display the figure. The figure is returned in both cases.
+        
+    Returns
+    -------
+    - fig : plt.Figure
+        Figure with three panels stacked vertically, one per time time interval, 
+        showing a bar plot of the total weight change per paradigm and network condition."""
     # Get times defining the interval
     t_1, t_2 = config.resettimes
     dt = config.dt
