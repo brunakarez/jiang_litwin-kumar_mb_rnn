@@ -1,6 +1,6 @@
 """Shared training and evaluation settings for conditioning tasks."""
 ## Save configuration
-run_stamp_format = "%d%m%y_%H%M%S"
+run_stamp_format = "%y%m%d_%H%M%S"
 
 ## Trial settings
 trial_types = ("firstorder", "secondorder", "extinction")
@@ -15,8 +15,13 @@ alpha_da = 0.01
 learning_rate = 0.001
 firstorder_training_epochs = 2000
 associative_training_epochs = 5000
+
 # If True, saves sum_i,j | W_{ij}(t+1) - W_{ij}(t)|, shape (T, n_test_trials) = (200, 50)
 evaluation_save_dw_summary = True
+beta_energy = 1 # scaling factor for energy cost in loss function
+compute_loss_energy = True
+store_loss_energy = True
+
 ## Evaluation settings
 evaluation_realizations = 20
 evaluation_trials_per_realization = 50

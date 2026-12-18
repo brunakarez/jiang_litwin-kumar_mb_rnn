@@ -410,6 +410,9 @@ def run_evaluation_pipeline(
                 "lr": config.learning_rate * np.ones(n_epochs),
                 "Nepochspc": max(int(n_epochs / 100), 1),
                 "probs": training["probs"],
+                "compute_loss_energy": config.compute_loss_energy,
+                "store_loss_energy": config.store_loss_energy,
+                "beta_energy": config.beta_energy,
             }
         )
 

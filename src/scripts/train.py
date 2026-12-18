@@ -48,6 +48,8 @@ opt = torch.optim.RMSprop(train_vars,lr=lr[0])
 
 # Store one scalar training loss per epoch.
 track_loss = np.zeros(Nepochs)
+if store_loss_energy:
+    track_loss_energy = np.zeros(Nepochs)
 
 lastt = time.time()
 for ei in range(Nepochs):
@@ -71,7 +73,12 @@ for ei in range(Nepochs):
     loss_err = torch.sum(torch.pow(r-rtarg,2))/B
     loss_da = alphada*dacost/B
     loss = loss_err + loss_da
-    track_loss[ei] = loss
+    loss_energy = energy_cost / B
+    if compute_loss_energy:
+        loss = loss + config.beta_energy * loss_energy
+    track_loss[ei] = loss.item()
+    if store_loss_energy:
+        track_loss_energy[ei] = loss_energy.item()
 
     # Backpropagate through the simulated batch and update train_vars.
     loss.backward()

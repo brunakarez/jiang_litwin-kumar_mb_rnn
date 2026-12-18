@@ -110,7 +110,7 @@ def plot_dW_total(dw_totals: pd.DataFrame,
                   paradigms: tuple[str, ...] = ("firstorder", "extinction", "secondorder"),
                   conditions: tuple[str, ...] = ("control", "norecur", "init"), reference_condition: str | None = None,
                   errorbar="se", title="Total KC-to-MBON Weight Change by Paradigm and Network Condition",
-                  save_path: Path | None = None, file_format: str = "svg",
+                  save_path: Path | None = None, fig_format: str = "svg",
                   show: bool = True, ax: plt.Axes | None = None):
     """Bar plot of the total weight change per paradigm and network condition, with significance stars.
 
@@ -132,7 +132,7 @@ def plot_dW_total(dw_totals: pd.DataFrame,
         The title of the plot.
     - save_path : Path | None
         The path to save the plot. If None, the plot is not saved.
-    - file_format : str
+    - fig_format : str
         The format of the saved file.
     - show : bool
         Whether to display the plot. 
@@ -174,14 +174,14 @@ def plot_dW_total(dw_totals: pd.DataFrame,
     ax.set_ylim(top=y_position + len(conditions) * step)
 
     save_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(save_path, format=file_format, dpi=150)
+    fig.savefig(save_path, format=fig_format, dpi=150)
     if show:
         plt.show()
     return fig
 
 def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms: tuple[str, ...] = ("firstorder", "extinction", "secondorder"), 
                         eval_run_dir: str | None = None, save_path: Path | None = None,
-                        file_format: str = "svg", show: bool = True
+                        fig_format: str = "svg", show: bool = True
                         ) -> plt.Figure:
     """Similar to function plot_dW_total, but plots the change in W^{KC->MBON} weights separately for the three
     intervals defining the conditioning experiment : [0, t_1], [t_1, t_2], [t_2, T]. 
@@ -198,7 +198,7 @@ def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms: tuple[str, ...] = ("firs
         The directory of the evaluation run.
     - save_path : Path | None
         The path to save the figure.
-    - file_format : str
+    - fig_format : str
         The format of the saved figure.
     - show : bool
         If True, display the figure. The figure is returned in both cases.
@@ -217,7 +217,7 @@ def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms: tuple[str, ...] = ("firs
     # Ensure there is a path to save the figure
     if save_path is None:
         dw_summary_path =_get_dw_summary_dir(eval_run_dir)
-        save_path = dw_summary_path / f"dW_total_by_interval.{file_format}"
+        save_path = dw_summary_path / f"dW_total_by_interval.{fig_format}"
 
     # Plot
     n_panels = 3 # 3 intervals
@@ -246,7 +246,7 @@ def plot_dW_by_interval(dW_df: pd.DataFrame, paradigms: tuple[str, ...] = ("firs
 
     plt.tight_layout()
     save_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(save_path, format=file_format, dpi=150)
+    fig.savefig(save_path, format=fig_format, dpi=150)
     if show:
         plt.show()
 

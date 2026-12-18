@@ -37,6 +37,7 @@ if dostdp:
 # Behavioral readout and accumulated dopamine-activity regularizer.
 r = torch.zeros(T,R,B)
 dacost = torch.zeros(1)
+energy_cost = torch.zeros(1)
 
 # Advance all trials in the batch through the model, one time step at a time.
 for ti in range(T):
@@ -91,6 +92,7 @@ for ti in range(T):
         dw = (dt/tauw)*(wfast - w)
         w = w + dw
         dwa[ti,:,:,:] = dw.detach()
+        energy_cost += torch.sum(torch.abs(dw))
 
         # Update low-pass eligibility traces for the next time step and add a
         # penalty for DAN activity above baseline when there is no input.
