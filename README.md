@@ -57,8 +57,8 @@ used in `run_info.json` next to it); the `error` column is `1` when the
 readout differs from its target by more than `0.2` during the test interval.
 Trained parameters for each network are saved in
 `src/results/train_<stamp>/theta_<training_regime>_<condition>_<realization>.pt`.
-`<stamp>` is the start time of the run as `ddmmyy_HHMMSS`
-(e.g. `041226_140732` = 14:07:32 on 4 Dec 2026).
+`<stamp>` is the start time of the run as `yymmdd_HHMMSS`
+(e.g. `261204_140732` = 14:07:32 on 4 Dec 2026).
 First-order networks train on first-order trials only; the extinction and
 second-order panels use networks trained on an equal mixture of those two
 trial types. Printed means and Mann–Whitney tests use one error rate per
